@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>供应链物流智能分析平台 · 阶段二原型</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+  :root{
+    --navy:#0f2c4d; --navy-2:#16365f; --primary:#0ea5e9; --primary-d:#0284c7;
+    --bg:#f4f6fa; --card:#ffffff; --border:#e6eaf0;
+    --text:#1f2a37; --muted:#6b7280;
+    --green:#10b981; --amber:#f59e0b; --red:#ef4444; --purple:#8b5cf6;
+    --shadow:0 1px 3px rgba(15,44,77,.06),0 1px 2px rgba(15,44,77,.04);
+    --shadow-lg:0 10px 30px rgba(15,44,77,.10);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:#cdd5e0;border-radius:4px}
+  ::-webkit-scrollbar-thumb:hover{background:#aab4c2}
+
+  .app{display:flex;height:100vh;overflow:hidden}
+
+  /* ===== Sidebar ===== */
+  .sidebar{width:64px;background:var(--navy);color:#cdd9e8;display:flex;flex-direction:column;flex-shrink:0;transition:width .25s cubic-bezier(.4,0,.2,1);overflow:hidden;z-index:10}
+  .sidebar:hover{width:230px}
+  .nav-item{white-space:nowrap;overflow:hidden}
+  .brand .txt,.nav-group,.sidebar-foot .info{opacity:0;transition:opacity .18s .08s;white-space:nowrap}
+  .sidebar:hover .brand .txt,.sidebar:hover .nav-group,.sidebar:hover .sidebar-foot .info{opacity:1}
+  .brand{padding:22px 20px 18px;border-bottom:1px solid rgba(255,255,255,.07);white-space:nowrap}
+  .brand .logo{display:flex;align-items:center;gap:10px}
+  .brand .mark{width:32px;min-width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--primary),#22d3ee);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:15px}
+  .brand h1{font-size:15px;color:#fff;font-weight:600;line-height:1.3}
+  .brand p{font-size:11px;color:#7e93b0;margin-top:2px}
+  .nav{padding:14px 12px;flex:1;overflow-y:auto}
+  .nav-group{font-size:10px;text-transform:uppercase;letter-spacing:.08em;padding:14px 10px 6px;color:#5d7493}
+  .nav-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:8px;cursor:pointer;color:#aebfd2;font-size:13.5px;transition:.15s;margin-bottom:2px}
+  .nav-item .ic{width:18px;height:18px;flex-shrink:0;opacity:.85}
+  .nav-item:hover{background:rgba(255,255,255,.06);color:#fff}
+  .nav-item.active{background:linear-gradient(90deg,rgba(14,165,233,.22),rgba(14,165,233,.04));color:#fff;box-shadow:inset 2px 0 0 var(--primary)}
+  .nav-item.active .ic{opacity:1}
+  .sidebar-foot{padding:14px 16px;border-top:1px solid rgba(255,255,255,.07);font-size:11px}
+  .provider{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.05);padding:8px 10px;border-radius:8px}
+  .provider .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(16,185,129,.2)}
+  .provider select{background:transparent;border:none;color:#cdd9e8;font-size:11px;outline:none;cursor:pointer}
+  .provider select option{background:var(--navy);color:#cdd9e8}
+  .provider .lbl{color:#7e93b0;font-size:10px}
+
+  /* ===== Main ===== */
+  .main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+  .topbar{height:58px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 22px;flex-shrink:0}
+  .topbar .crumb{display:flex;align-items:center;gap:8px}
+  .topbar .crumb .ttl{font-size:16px;font-weight:600}
+  .topbar .crumb .sub{font-size:12px;color:var(--muted)}
+  .filters{display:flex;align-items:center;gap:8px}
+  .filter-chip{display:flex;align-items:center;gap:6px;background:#f0f3f8;border:1px solid var(--border);border-radius:7px;padding:6px 11px;font-size:12px;color:var(--text);cursor:pointer;transition:.15s}
+  .filter-chip:hover{border-color:var(--primary);color:var(--primary-d)}
+  .filter-chip .k{color:var(--muted)}
+  .filter-chip .v{font-weight:600}
+  .filter-chip .caret{font-size:9px;color:var(--muted)}
+  .avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;margin-left:6px}
+
+  .content{flex:1;overflow-y:auto;padding:20px 22px}
+  .view{display:none}
+  .view.active{display:block;animation:fade .25s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* ===== Cards / Grid ===== */
+  .grid{display:grid;gap:14px}
+  .kpi-row{grid-template-columns:repeat(4,1fr);margin-bottom:14px}
+  .row-2{grid-template-columns:1.4fr 1fr;margin-bottom:14px}
+  .row-2b{grid-template-columns:1fr 1.3fr;margin-bottom:14px}
+  .row-3{grid-template-columns:repeat(3,1fr)}
+
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+  .card .hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .card .hd h3{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .card .hd h3 .tag{font-size:10px;font-weight:500;padding:2px 7px;border-radius:10px;background:#e8f4fd;color:var(--primary-d)}
+  .card .hd .acts{font-size:11px;color:var(--muted);display:flex;gap:8px;align-items:center}
+  .card .hd .acts a{cursor:pointer;color:var(--primary-d)}
+  .card .bd{padding:14px 16px}
+
+  /* KPI */
+  .kpi{position:relative;overflow:hidden}
+  .kpi .bd{padding:16px 18px}
+  .kpi .lbl{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .kpi .val{font-size:26px;font-weight:700;margin-top:6px;letter-spacing:-.01em}
+  .kpi .delta{font-size:11px;margin-top:6px;display:flex;align-items:center;gap:4px}
+  .kpi .delta.up{color:var(--green)} .kpi .delta.down{color:var(--red)} .kpi .delta.flat{color:var(--muted)}
+  .kpi .spark{position:absolute;right:10px;bottom:8px;width:70px;height:34px;opacity:.9}
+  .kpi .ico{position:absolute;right:14px;top:14px;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .ico.b{background:#e8f4fd;color:var(--primary-d)} .ico.g{background:#dcfce7;color:var(--green)}
+  .ico.a{background:#fef3c7;color:var(--amber)} .ico.p{background:#ede9fe;color:var(--purple)}
+
+  .chart{width:100%;height:280px}
+  .chart.sm{height:240px} .chart.lg{height:320px}
+
+  /* legend chips */
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:6px}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+  /* ===== Chat view ===== */
+  .chat-wrap{display:grid;grid-template-columns:230px 1fr;height:calc(100vh - 58px - 40px)}
+  .chat-side{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;overflow-y:auto}
+  .chat-side .new{width:100%;padding:9px;border:1px dashed var(--primary);color:var(--primary-d);border-radius:8px;background:#f0f9ff;cursor:pointer;font-size:12.5px;font-weight:500;margin-bottom:10px}
+  .chat-side .grp{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:8px 6px 4px}
+  .chat-side .item{padding:8px 10px;border-radius:7px;cursor:pointer;font-size:12.5px;color:var(--text);margin-bottom:2px;line-height:1.35}
+  .chat-side .item:hover{background:#f0f3f8}
+  .chat-side .item.active{background:#e8f4fd;color:var(--primary-d)}
+  .chat-side .item .t{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-side .item .m{font-size:10.5px;color:var(--muted);margin-top:1px}
+
+  .chat-main{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .chat-thread{flex:1;overflow-y:auto;padding:22px 26px}
+  .msg{margin-bottom:22px;max-width:88%}
+  .msg.user{margin-left:auto}
+  .bubble{padding:11px 15px;border-radius:12px;font-size:13.5px;line-height:1.55}
+  .msg.user .bubble{background:var(--primary);color:#fff;border-bottom-right-radius:3px}
+  .msg.ai .bubble{background:#f0f3f8;color:var(--text);border-bottom-left-radius:3px}
+  .msg .who{font-size:11px;color:var(--muted);margin-bottom:5px;display:flex;align-items:center;gap:6px}
+  .msg.user .who{justify-content:flex-end}
+  .sql-block{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px 14px;font-family:"JetBrains Mono","Consolas",monospace;font-size:12px;line-height:1.6;margin:10px 0;overflow-x:auto}
+  .sql-block .kw{color:#7dd3fc} .sql-block .fn{color:#fbbf24} .sql-block .str{color:#86efac} .sql-block .cmt{color:#64748b}
+  .result-meta{font-size:11px;color:var(--muted);margin:8px 0 6px;display:flex;gap:14px;flex-wrap:wrap}
+  .result-meta .ok{color:var(--green);font-weight:600}
+  .conclusion{background:linear-gradient(90deg,#f0f9ff,#f5f3ff);border-left:3px solid var(--primary);padding:11px 14px;border-radius:0 8px 8px 0;font-size:13px;margin-top:10px}
+  .conclusion b{color:var(--primary-d)}
+  .conclusion .icn{margin-right:5px}
+
+  .chat-input{border-top:1px solid var(--border);padding:14px 18px;background:#fafbfd}
+  .chat-input .samples{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+  .sample{font-size:11.5px;padding:5px 11px;border-radius:14px;background:#eef2f7;color:var(--text);cursor:pointer;border:1px solid transparent;transition:.15s}
+  .sample:hover{background:#e8f4fd;color:var(--primary-d);border-color:var(--primary)}
+  .input-row{display:flex;gap:10px;align-items:center}
+  .input-row input{flex:1;border:1px solid var(--border);border-radius:9px;padding:11px 14px;font-size:13.5px;outline:none;transition:.15s;background:#fff}
+  .input-row input:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(14,165,233,.12)}
+  .send{background:var(--primary);color:#fff;border:none;border-radius:9px;padding:11px 20px;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px}
+  .send:hover{background:var(--primary-d)}
+
+  /* ===== Explain / Decision view ===== */
+  .explain-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin-bottom:14px}
+  .attr-card{background:linear-gradient(135deg,#0f2c4d,#16365f);color:#fff;border-radius:12px;padding:18px 20px;position:relative;overflow:hidden}
+  .attr-card .tag{font-size:10px;background:rgba(255,255,255,.15);padding:3px 9px;border-radius:10px;display:inline-block}
+  .attr-card h3{font-size:15px;margin:8px 0 4px}
+  .attr-card p{font-size:13px;color:#cdd9e8;line-height:1.6}
+  .attr-card p b{color:#fbbf24}
+  .attr-card .quote{font-size:12.5px;color:#aebfd2;border-left:2px solid var(--primary);padding-left:10px;margin-top:10px;font-style:italic}
+  .attr-card .glow{position:absolute;right:-30px;top:-30px;width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,rgba(14,165,233,.4),transparent 70%)}
+
+  .decision-card{border:1px solid var(--border);border-radius:12px;background:var(--card);overflow:hidden;box-shadow:var(--shadow)}
+  .decision-card .hd{background:#fef2f2;border-bottom:1px solid #fecaca}
+  .decision-card .hd h3{color:var(--red)}
+  .decision-card .hd .tag{background:#fee2e2;color:var(--red)}
+  .reroute-flow{display:flex;align-items:center;gap:10px;padding:14px 16px;flex-wrap:wrap}
+  .node{flex:1;min-width:120px;border-radius:10px;padding:12px;text-align:center}
+  .node.src{background:#fee2e2;border:1px solid #fca5a5}
+  .node.tgt{background:#dcfce7;border:1px solid #86efac}
+  .node .nm{font-size:14px;font-weight:700}
+  .node .mt{font-size:11px;color:var(--muted);margin-top:3px}
+  .node .big{font-size:18px;font-weight:700;margin-top:2px}
+  .node.src .big{color:var(--red)} .node.tgt .big{color:var(--green)}
+  .arrow{color:var(--muted);font-size:18px;flex-shrink:0}
+  .dec-table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
+  .dec-table th{background:#f8fafc;text-align:left;padding:9px 14px;color:var(--muted);font-weight:500;border-bottom:1px solid var(--border)}
+  .dec-table td{padding:10px 14px;border-bottom:1px solid var(--border)}
+  .dec-table tr:last-child td{border-bottom:none}
+  .pill{font-size:10.5px;padding:2px 8px;border-radius:10px;font-weight:600}
+  .pill.red{background:#fee2e2;color:var(--red)} .pill.green{background:#dcfce7;color:var(--green)} .pill.amber{background:#fef3c7;color:var(--amber)}
+
+  .feat-row{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+  .feat-row .nm{width:130px;font-size:12.5px;flex-shrink:0}
+  .feat-bar{flex:1;height:18px;background:#f0f3f8;border-radius:5px;overflow:hidden;position:relative}
+  .feat-bar .fill{height:100%;border-radius:5px;background:linear-gradient(90deg,var(--primary),#22d3ee);transition:width .8s}
+  .feat-row .v{width:46px;text-align:right;font-size:12px;font-weight:600;color:var(--primary-d)}
+
+  .ribbon{display:flex;gap:8px;padding:12px 16px;background:#f8fafc;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+  .ribbon b{color:var(--text)}
+
+  /* helper */
+  .row{display:flex;gap:8px;align-items:center}
+  .muted{color:var(--muted)}
+  .mt8{margin-top:8px}
+
+  /* ===== Floating chat panel ===== */
+  .chat-fab{position:fixed;right:22px;bottom:26px;width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,var(--primary),#22d3ee);color:#fff;border:none;cursor:pointer;box-shadow:0 4px 18px rgba(14,165,233,.35);display:flex;align-items:center;justify-content:center;z-index:50;transition:.2s}
+  .chat-fab:hover{transform:scale(1.08);box-shadow:0 6px 24px rgba(14,165,233,.5)}
+  .chat-fab svg{width:22px;height:22px}
+  .chat-overlay{position:fixed;right:22px;bottom:88px;width:480px;max-height:70vh;background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 20px 60px rgba(15,44,77,.18);z-index:49;display:none;flex-direction:column;overflow:hidden;animation:fadeUp .2s ease}
+  .chat-overlay.open{display:flex}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .chat-overlay .chat-main{border:none;border-radius:0;flex:1;min-height:0}
+  .chat-overlay .chat-thread{padding:14px 18px}
+  .chat-overlay .chat-input{padding:10px 14px}
+  .chat-overlay .msg{margin-bottom:14px}
+  .chat-overlay .chart{height:180px}
+  .chat-overlay-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);background:#f8fafc;border-radius:16px 16px 0 0}
+  .chat-overlay-hd h3{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .chat-overlay-hd .close{width:28px;height:28px;border-radius:50%;border:none;background:#eef2f7;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+  .chat-overlay-hd .close:hover{background:#fecaca;color:var(--red)}
+  .dot-badge{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ===== Sidebar ===== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">
+        <div class="mark">SL</div>
+        <div class="txt">
+          <h1>供应链物流<br/>智能分析平台</h1>
+        </div>
+      </div>
+    </div>
+    <nav class="nav">
+      <div class="nav-group">分析模块</div>
+      <div class="nav-item active" data-view="dashboard">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        BI 数据看板
+      </div>
+      <div class="nav-item" data-view="explain">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 10v6m11-11h-6M7 12H1m17.07-7.07l-4.24 4.24M9.17 14.83l-4.24 4.24m0-14.14l4.24 4.24m5.66 5.66l4.24 4.24"/></svg>
+        解释与决策 (SHAP)
+      </div>
+      <div class="nav-group">数据底座</div>
+      <div class="nav-item" style="cursor:default;color:#7e93b0">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        data.db · 7 表 / 12,928 行
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="provider">
+        <span class="dot"></span>
+        <div class="info">
+          <div class="lbl">数据严格保密且满足审计要求</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===== Main ===== -->
+  <main class="main">
+    <div class="topbar">
+      <div class="crumb">
+        <span class="ttl" id="pageTitle">BI 数据看板</span>
+        <span class="sub" id="pageSub">· 港口吞吐 / 承运商绩效 / 仓库水位</span>
+      </div>
+      <div class="filters">
+        <div class="filter-chip"><span class="k">时间</span><span class="v">2013-05-26</span><span class="caret">▼</span></div>
+        <div class="filter-chip"><span class="k">港口</span><span class="v">全部</span><span class="caret">▼</span></div>
+        <div class="filter-chip"><span class="k">承运商</span><span class="v">全部</span><span class="caret">▼</span></div>
+        <div class="filter-chip"><span class="k">工厂</span><span class="v">全部</span><span class="caret">▼</span></div>
+        <div class="avatar">Y</div>
+      </div>
+    </div>
+
+    <div class="content">
+
+      <!-- ============ VIEW 1: DASHBOARD ============ -->
+      <section class="view active" id="view-dashboard">
+        <!-- KPI row -->
+        <div class="grid kpi-row">
+          <div class="card kpi">
+            <div class="bd">
+              <div class="lbl">总订单量</div>
+              <div class="val">12,928</div>
+              <div class="delta up">▲ AI 增强后 +3,713 行（突破 1 万）</div>
+            </div>
+            <div class="ico b">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11H5a2 2 0 0 0-2 2v7h6v-9zM19 7h-4v13h6V9a2 2 0 0 0-2-2zM14 3h-4v17h4V3z"/></svg>
+            </div>
+          </div>
+          <div class="card kpi">
+            <div class="bd">
+              <div class="lbl">准时率 OTIF</div>
+              <div class="val">46.9<span style="font-size:16px">%</span></div>
+              <div class="delta down">▼ 延误 1,115 单 (8.6%) 待治理</div>
+            </div>
+            <div class="ico a">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+          </div>
+          <div class="card kpi">
+            <div class="bd">
+              <div class="lbl">平均运输时效</div>
+              <div class="val">1.72<span style="font-size:16px">天</span></div>
+              <div class="delta flat">— 区间 0 ~ 4 天</div>
+            </div>
+            <div class="ico g">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
+            </div>
+          </div>
+          <div class="card kpi">
+            <div class="bd">
+              <div class="lbl">估算总运费</div>
+              <div class="val">¥4.82<span style="font-size:16px">M</span></div>
+              <div class="delta up">▲ 含仓储 ¥0.31M + 运费 ¥4.51M</div>
+            </div>
+            <div class="ico p">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2 -->
+        <div class="grid row-2">
+          <div class="card">
+            <div class="hd"><h3>港口吞吐量 <span class="tag">按始发港</span></h3><div class="acts">单位：订单数 · <a>切换 Route 视角</a></div></div>
+            <div class="bd"><div id="c_port" class="chart"></div>
+              <div class="legend"><span><i style="background:var(--primary)"></i>PORT04 — 12,693 (98.2%)</span><span><i style="background:var(--amber)"></i>PORT09 — 234</span><span><i style="background:var(--muted)"></i>PORT05 — 1</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="hd"><h3>履约状态分布 <span class="tag">OTIF</span></h3><div class="acts">12,928 单</div></div>
+            <div class="bd"><div id="c_status" class="chart sm"></div></div>
+          </div>
+        </div>
+
+        <!-- Row 3 -->
+        <div class="grid row-2b">
+          <div class="card">
+            <div class="hd"><h3>承运商绩效 <span class="tag">运量 × 延误率</span></h3><div class="acts">双轴</div></div>
+            <div class="bd"><div id="c_carrier" class="chart"></div></div>
+          </div>
+          <div class="card">
+            <div class="hd"><h3 style="color:var(--red)">仓库水位监控 <span class="tag" style="background:#fee2e2;color:var(--red)">3 处超载</span></h3><div class="acts">vs Daily Capacity</div></div>
+            <div class="bd"><div id="c_plant" class="chart lg"></div></div>
+          </div>
+        </div>
+
+        <!-- Row 4 -->
+        <div class="grid row-2">
+          <div class="card">
+            <div class="hd"><h3>运输时效分布 <span class="tag">Transit_Days</span></h3><div class="acts">均值 1.72 天</div></div>
+            <div class="bd"><div id="c_transit" class="chart sm"></div></div>
+          </div>
+          <div class="card">
+            <div class="hd"><h3>服务层级分布 <span class="tag">Service_Level</span></h3><div class="acts">DTP / DTD / CRF</div></div>
+            <div class="bd"><div id="c_service" class="chart sm"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ FAB + 浮动智能问答 ============ -->
+      <button class="chat-fab" id="chatFab" title="智能问答 · Text-to-SQL">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      </button>
+      <div class="chat-overlay" id="chatOverlay">
+        <div class="chat-overlay-hd">
+          <h3><span class="dot-badge"></span> 智能问答 · Text-to-SQL</h3>
+          <button class="close" id="chatClose">✕</button>
+        </div>
+        <div class="chat-main">
+          <div class="chat-thread">
+            <div class="msg user">
+              <div class="who">你 · 运营调度员</div>
+              <div class="bubble">哪个承运商的延误率最高？帮我对比一下三家承运商的运量和延误情况。</div>
+            </div>
+            <div class="msg ai">
+              <div class="who">⚡ 智能问答 · Text-to-SQL</div>
+              <div class="bubble">
+                已将问题转化为 SQL，仅 SELECT 受控执行：
+                <div class="sql-block"><span class="cmt">-- 计算各承运商运量与延误率</span>
+<span class="kw">SELECT</span> Carrier,
+       <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total_orders,
+       <span class="fn">SUM</span>(<span class="kw">CASE WHEN</span> Ship_Status=<span class="str">'Late'</span> <span class="kw">THEN</span> 1 <span class="kw">ELSE</span> 0 <span class="kw">END</span>) <span class="kw">AS</span> late_cnt,
+       <span class="fn">ROUND</span>(<span class="fn">SUM</span>(<span class="kw">CASE WHEN</span> Ship_Status=<span class="str">'Late'</span> <span class="kw">THEN</span> 1.0 <span class="kw">ELSE</span> 0 <span class="kw">END</span>)/<span class="fn">COUNT</span>(*)*100, 1) <span class="kw">AS</span> late_rate
+<span class="kw">FROM</span> Processed_OrderList
+<span class="kw">GROUP BY</span> Carrier
+<span class="kw">ORDER BY</span> late_rate <span class="kw">DESC</span>;</div>
+                <div class="result-meta"><span class="ok">✓ 执行成功</span><span>耗时 38ms</span><span>返回 3 行</span><span>建议图：柱状-双轴</span></div>
+                <div id="c_qresult" class="chart" style="height:220px"></div>
+                <div class="conclusion"><span class="icn">💡</span><b>结论：</b>V444_0 承运商延误率最高（<b>10.2%</b>），且承担了 68.2% 的运量（8,815 单），是延误的主要贡献者；V444_1 与 V44_3 延误率相近（5.0% / 5.6%）但运量较低。建议对 V444_0 进行运力复核或分流部分订单至 V444_1。</div>
+              </div>
+            </div>
+          </div>
+          <div class="chat-input">
+            <div class="samples">
+              <span class="sample">各工厂水位利用率是多少？</span>
+              <span class="sample">统计每种服务层级的订单数量</span>
+              <span class="sample">PLANT03 为什么延误这么多？</span>
+              <span class="sample">PORT04→PORT09 路线平均运费</span>
+            </div>
+            <div class="input-row">
+              <input type="text" placeholder="用自然语言提问，例如：上月哪条路线延误最多？" value="" />
+              <button class="send">发送
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ VIEW 3: EXPLAIN & DECISION ============ -->
+      <section class="view" id="view-explain">
+        <!-- top: shap + attribution -->
+        <div class="explain-grid">
+          <div class="card">
+            <div class="hd"><h3>SHAP 全局特征重要性 <span class="tag">LightGBM · 延误预测</span></h3><div class="acts">目标变量 Ship_Status=Late</div></div>
+            <div class="bd">
+              <div id="c_shap" class="chart lg"></div>
+              <div class="legend"><span><i style="background:var(--primary)"></i>正向贡献（推高延误概率）</span><span class="muted">模型 R²=0.71 · AUC=0.84</span></div>
+            </div>
+          </div>
+          <div class="attr-card">
+            <div class="glow"></div>
+            <span class="tag">🤖 大模型归因结论</span>
+            <h3>延误根因分析</h3>
+            <p>分析表明，延误的核心驱动是 <b>仓储容量饱和</b>：PLANT03 水位利用率达 <b>1183%</b>，远超日容量上限，导致订单积压与发运延迟。其次为 <b>承运商 V444_0 历史延误率偏高</b>（10.2%），其承担的运量占比过大，进一步放大了延误风险。</p>
+            <div class="quote">"中转天数增加的主因是仓储容量饱和，而非运输环节本身。" — 基于 SHAP 值 Top-2 特征合成</div>
+          </div>
+        </div>
+
+        <!-- decision card -->
+        <div class="decision-card">
+          <div class="hd"><h3>🚨 改道分流智能决策 <span class="tag">结合 WhCapacities + ProductsPerPlant</span></h3><div class="acts"><a>查看规则库</a></div></div>
+          <div class="reroute-flow">
+            <div class="node src">
+              <div class="mt">爆仓源工厂</div>
+              <div class="nm">PLANT03</div>
+              <div class="big">1183%</div>
+              <div class="mt">订单 11,988 / 容量 1,013</div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="node tgt">
+              <div class="mt">推荐分流 → PLANT04</div>
+              <div class="nm">空闲产能 553</div>
+              <div class="big">0.2%</div>
+              <div class="mt">同产品可生产 · 同港口通道</div>
+            </div>
+            <div class="arrow">+</div>
+            <div class="node tgt">
+              <div class="mt">推荐分流 → PLANT13</div>
+              <div class="nm">空闲产能 371</div>
+              <div class="big">24%</div>
+              <div class="mt">同产品可生产</div>
+            </div>
+            <div class="arrow">+</div>
+            <div class="node tgt">
+              <div class="mt">推荐分流 → PLANT16</div>
+              <div class="nm">空闲产能 224</div>
+              <div class="big">51%</div>
+              <div class="mt">同港口通道 PORT09</div>
+            </div>
+          </div>
+          <table class="dec-table">
+            <thead><tr><th>决策项</th><th>当前</th><th>建议</th><th>预期收益</th><th>成本影响</th><th>优先级</th></tr></thead>
+            <tbody>
+              <tr><td>工厂分流</td><td>PLANT03 (1183%)</td><td>分流至 PLANT04 / 13 / 16</td><td>水位降至 ~85%</td><td>仓储 +¥0.12/件</td><td><span class="pill red">P0</span></td></tr>
+              <tr><td>承运商切换</td><td>V444_0 (延误 10.2%)</td><td>切至 V444_1 (延误 5.0%)</td><td>延误率 ↓~5pp</td><td>运费 +¥0.08/kg</td><td><span class="pill amber">P1</span></td></tr>
+              <tr><td>服务层级升配</td><td>CRF 1,179 单</td><td>高价值客户升 DTP</td><td>客户满意度 ↑</td><td>+¥0.05/件</td><td><span class="pill green">P2</span></td></tr>
+            </tbody>
+          </table>
+          <div class="ribbon">
+            <span>💡 <b>大模型决策叙事：</b>建议优先将 PLANT03 超载订单中"产品可由 PLANT04 生产"的部分分流至 PLANT04（空闲 553 件/日，且共享 PORT04 港口通道，无需改道运输），预计可释放 PLANT03 约 46% 水位，同时将延误敏感订单的承运商从 V444_0 切换至 V444_1，综合延误率有望从 8.6% 降至 4% 以内。</span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<script>
+/* ===== Navigation ===== */
+const titles = {
+  dashboard:['BI 数据看板','· 港口吞吐 / 承运商绩效 / 仓库水位'],
+  explain:['解释与决策 · SHAP','· 延误归因 + 改道分流']
+};
+document.querySelectorAll('.nav-item[data-view]').forEach(el=>{
+  el.addEventListener('click',()=>{
+    document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+    el.classList.add('active');
+    const v=el.dataset.view;
+    document.querySelectorAll('.view').forEach(s=>s.classList.remove('active'));
+    document.getElementById('view-'+v).classList.add('active');
+    document.getElementById('pageTitle').textContent=titles[v][0];
+    document.getElementById('pageSub').textContent=titles[v][1];
+    setTimeout(resizeAll,50);
+  });
+});
+document.querySelectorAll('.sample').forEach(s=>{
+  s.addEventListener('click',()=>{document.querySelector('.input-row input').value=s.textContent;});
+});
+
+/* FAB toggle */
+document.getElementById('chatFab').addEventListener('click',()=>{
+  document.getElementById('chatOverlay').classList.toggle('open');
+  setTimeout(resizeAll,100);
+});
+document.getElementById('chatClose').addEventListener('click',()=>{
+  document.getElementById('chatOverlay').classList.remove('open');
+});
+
+/* ===== Charts ===== */
+const NAVY='#0f2c4d', PRIMARY='#0ea5e9', GREEN='#10b981', AMBER='#f59e0b', RED='#ef4444', PURPLE='#8b5cf6';
+const charts={};
+function mk(id,opt){const el=document.getElementById(id);if(!el)return;const c=echarts.init(el);c.setOption(opt);charts[id]=c;}
+function resizeAll(){Object.values(charts).forEach(c=>c&&c.resize());}
+window.addEventListener('resize',resizeAll);
+
+const baseGrid={left:48,right:24,top:30,bottom:32};
+const axisLine={lineStyle:{color:'#cbd5e1'}};
+const splitLine={lineStyle:{color:'#eef2f7'}};
+
+/* port throughput */
+mk('c_port',{
+  grid:baseGrid,
+  tooltip:{trigger:'axis',axisPointer:{type:'shadow'}},
+  xAxis:{type:'category',data:['PORT04','PORT09','PORT05'],axisLine,axisLabel:{color:'#6b7280'}},
+  yAxis:{type:'value',splitLine,axisLabel:{color:'#6b7280'}},
+  series:[{type:'bar',data:[
+    {value:12693,itemStyle:{color:PRIMARY}},
+    {value:234,itemStyle:{color:AMBER}},
+    {value:1,itemStyle:{color:'#9ca3af'}}
+  ],barWidth:'46%',label:{show:true,position:'top',color:'#374151',fontWeight:600}}]
+});
+
+/* status pie */
+mk('c_status',{
+  tooltip:{trigger:'item'},
+  legend:{bottom:0,icon:'circle',textStyle:{color:'#6b7280',fontSize:11}},
+  series:[{type:'pie',radius:['42%','68%'],center:['50%','45%'],avoidLabelOverlap:true,
+    itemStyle:{borderRadius:6,borderColor:'#fff',borderWidth:2},
+    label:{formatter:'{b}\n{d}%',color:'#374151',fontSize:11},
+    data:[
+      {value:6061,name:'On-time',itemStyle:{color:GREEN}},
+      {value:5752,name:'Ahead',itemStyle:{color:AMBER}},
+      {value:1115,name:'Late',itemStyle:{color:RED}}
+    ]}]
+});
+
+/* carrier dual axis */
+mk('c_carrier',{
+  grid:{left:50,right:54,top:40,bottom:32},
+  tooltip:{trigger:'axis'},
+  legend:{data:['运量','延误率(%)'],top:0,textStyle:{color:'#6b7280',fontSize:11},icon:'circle'},
+  xAxis:{type:'category',data:['V444_0','V444_1','V44_3'],axisLine,axisLabel:{color:'#6b7280'}},
+  yAxis:[
+    {type:'value',name:'运量',splitLine,axisLabel:{color:'#6b7280'}},
+    {type:'value',name:'延误率%',splitLine:{show:false},axisLabel:{color:'#6b7280',formatter:'{value}%'}}
+  ],
+  series:[
+    {name:'运量',type:'bar',barWidth:'40%',data:[8815,2934,1179],itemStyle:{color:PRIMARY,radius:[6,6,0,0]},
+      label:{show:true,position:'top',color:'#374151',fontWeight:600}},
+    {name:'延误率(%)',type:'line',yAxisIndex:1,data:[10.2,5.0,5.6],smooth:true,symbol:'circle',symbolSize:9,
+      lineStyle:{color:RED,width:3},itemStyle:{color:RED},
+      label:{show:true,formatter:'{c}%',color:RED,fontWeight:600}}
+  ]
+});
+
+/* plant utilization — horizontal with threshold */
+mk('c_plant',{
+  grid:{left:70,right:60,top:20,bottom:28},
+  tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:p=>`${p[0].name}<br/>水位：${p[0].value}%`},
+  xAxis:{type:'value',max:1200,axisLabel:{color:'#6b7280',formatter:'{value}%'},splitLine},
+  yAxis:{type:'category',data:['PLANT04','PLANT13','PLANT16','PLANT09','PLANT12','PLANT08','PLANT03'].reverse(),axisLine,axisLabel:{color:'#374151'}},
+  series:[{type:'bar',barWidth:'55%',
+    data:[
+      {value:0.2,itemStyle:{color:GREEN}},{value:24.3,itemStyle:{color:GREEN}},
+      {value:51.2,itemStyle:{color:GREEN}},{value:181.8,itemStyle:{color:AMBER}},
+      {value:202.9,itemStyle:{color:AMBER}},{value:1014.3,itemStyle:{color:RED}},
+      {value:1183.4,itemStyle:{color:RED}}
+    ],
+    label:{show:true,position:'right',formatter:'{c}%',color:'#374151',fontWeight:600,fontSize:11},
+    markLine:{silent:true,symbol:'none',data:[{xAxis:100,lineStyle:{color:RED,type:'dashed',width:1.5},label:{formatter:'容量上限 100%',color:RED,fontSize:10,position:'insideStartTop'}}]}
+  }]
+});
+
+/* transit days */
+mk('c_transit',{
+  grid:baseGrid,tooltip:{trigger:'axis',axisPointer:{type:'shadow'}},
+  xAxis:{type:'category',data:['0天','1天','2天','3天','4天'],axisLine,axisLabel:{color:'#6b7280'}},
+  yAxis:{type:'value',splitLine,axisLabel:{color:'#6b7280'}},
+  series:[{type:'bar',barWidth:'50%',data:[{value:1480,itemStyle:{color:PRIMARY}},
+    {value:4180,itemStyle:{color:PRIMARY}},{value:5830,itemStyle:{color:PRIMARY}},
+    {value:1210,itemStyle:{color:AMBER}},{value:228,itemStyle:{color:RED}}],
+    label:{show:true,position:'top',color:'#374151',fontSize:10}}]
+});
+
+/* service level */
+mk('c_service',{
+  tooltip:{trigger:'item'},
+  legend:{bottom:0,icon:'circle',textStyle:{color:'#6b7280',fontSize:11}},
+  series:[{type:'pie',radius:['42%','68%'],center:['50%','45%'],
+    itemStyle:{borderRadius:6,borderColor:'#fff',borderWidth:2},
+    label:{formatter:'{b}\n{d}%',color:'#374151',fontSize:11},
+    data:[
+      {value:8757,name:'DTP',itemStyle:{color:PRIMARY}},
+      {value:2992,name:'DTD',itemStyle:{color:PURPLE}},
+      {value:1179,name:'CRF',itemStyle:{color:AMBER}}
+    ]}]
+});
+
+/* query result (chat) */
+mk('c_qresult',{
+  grid:{left:48,right:54,top:24,bottom:28},
+  tooltip:{trigger:'axis'},
+  legend:{data:['运量','延误率(%)'],top:0,textStyle:{color:'#6b7280',fontSize:11},icon:'circle'},
+  xAxis:{type:'category',data:['V444_0','V444_1','V44_3'],axisLine,axisLabel:{color:'#6b7280'}},
+  yAxis:[
+    {type:'value',name:'运量',splitLine,axisLabel:{color:'#6b7280'}},
+    {type:'value',name:'延误率%',splitLine:{show:false},axisLabel:{color:'#6b7280',formatter:'{value}%'}}
+  ],
+  series:[
+    {name:'运量',type:'bar',barWidth:'42%',data:[8815,2934,1179],itemStyle:{color:PRIMARY,radius:[5,5,0,0]},label:{show:true,position:'top',color:'#374151',fontWeight:600,fontSize:10}},
+    {name:'延误率(%)',type:'line',yAxisIndex:1,data:[10.2,5.0,5.6],smooth:true,symbol:'circle',symbolSize:8,lineStyle:{color:RED,width:2.5},itemStyle:{color:RED},label:{show:true,formatter:'{c}%',color:RED,fontSize:10}}
+  ]
+});
+
+/* SHAP global importance */
+mk('c_shap',{
+  grid:{left:140,right:40,top:16,bottom:24},
+  tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:p=>`${p[0].name}<br/>SHAP 值：${p[0].value}`},
+  xAxis:{type:'value',splitLine,axisLabel:{color:'#6b7280'}},
+  yAxis:{type:'category',data:['月份/季节','订单数量','中转天数','服务层级(DTP)','重量(Weight)','承运商历史延误率','工厂水位利用率'],axisLine,axisLabel:{color:'#374151',fontSize:12}},
+  series:[{type:'bar',barWidth:'58%',
+    data:[
+      {value:0.04,itemStyle:{color:'#a5f3fc'}},
+      {value:0.07,itemStyle:{color:'#67e8f9'}},
+      {value:0.09,itemStyle:{color:'#22d3ee'}},
+      {value:0.11,itemStyle:{color:'#0ea5e9'}},
+      {value:0.14,itemStyle:{color:'#0284c7'}},
+      {value:0.24,itemStyle:{color:AMBER}},
+      {value:0.31,itemStyle:{color:RED}}
+    ],
+    label:{show:true,position:'right',formatter:'{c}',color:'#374151',fontWeight:600,fontSize:11}
+  }]
+});
+
+setTimeout(resizeAll,100);
+</script>
+</body>
+</html>

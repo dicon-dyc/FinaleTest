@@ -1,91 +1,151 @@
-# 供应链物流网络数据集（数据治理与增强后）README
+# 阶段二系统实现（后端 + 前端）
 
-本数据集为经过**数据治理（清洗、格式对齐）**与 **AI 驱动数据增强（样本扩充）**后的高标准供应链物流数据集。整个数据集去除了冗余的治理报告与操作指南，专门保留并对齐了可立即可用于**商业智能（BI）看板呈现**与**知识图谱（Knowledge Graph）语义构建**的 **8 张核心数据表**。
+基于 [设计文档](design/需求分析.md) 与 [HTML 原型](design/prototype/index.html) 的完整实现。
+对应评分：细则 4（BI + 大模型融合）+ 细则 5（SHAP 解释 + 改道分流）。
 
----
+## 目录结构
 
-## 📂 项目整体架构与数据拓扑
+```
+design/       需求分析 + HTML 高保真原型
+backend/      FastAPI + pyecharts + 多 LLM 中转层 + SQLite
+frontend/     Vue 3 + Vite + TS + vue-echarts
+```
 
-本数据集由一张**动态业务流水事实表**和七张**静态主数据/网络约束维表**组成：
+## 技术栈对应
 
-1. **核心流向监控**：以订单流水事实表为核心，监控物流全局流量、OTIF（准时交付率）、时效及货量波动。
-2. **拓扑结构关联**：通过维表显式定义“工厂-产品”、“工厂-港口”、“工厂-客户（VMI）”的静态边界，用来编织立体的供应链实体语义网。
-
----
-
-## 📊 数据表详细字典说明
-
-### 1. 动态业务流水表（BI 核心事实表 / 图谱动态交易流）
-
-#### 📋 Processed_OrderList（已处理订单明细表）
-* **数据规模**：13,000 行
-* **主要用途**：BI 核心指标监控与趋势透视；知识图谱中连接“客户、产品、工厂、港口、承运商”的动态多跳交易边。
-* **核心字段说明**：
-  * `Order_ID` (文本/主键)：已治理的唯一订单编码，去除了原始数据中的重复项与科学计数法噪点。
-  * `Order_Date` (日期)：统一为 `yyyy-mm-dd` 格式，支持 BI 时间序列（日/月/季）多维分析。
-  * `Customer_ID` / `Product_ID` / `Plant_Code` (文本/外键)：标准的维度关联键，确保图谱实体识别率 100%。
-  * `Unit_Quantity` / `Weight` (数值)：均治理为大于 0 的有效业务连续变量，用于货量与运力聚合计算。
-  * `Route` (衍生特征)：格式如 `PORT04 → PORT09`，直观反映货物路径。
-  * `Ship_Status` (状态标签)：分类为 `Ahead`（提前）、`Late`（延迟）、`On-time`（准时），可直接作 BI 履约率监控（OTIF）。
+| 选项 | 实现 |
+|------|------|
+| 后端 | FastAPI（REST）+ SQLite（复用 Stage 1 的 data.db） |
+| 前端 | Vue 3 + Vite + TypeScript |
+| 静态图表（看板） | pyecharts 后端生成 option JSON → 前端 vue-echarts 渲染 |
+| 动态图表（Text-to-SQL 结果） | 前端 ECharts 直渲（按返回的 chart_type 自选图） |
+| LLM 中转层 | 抽象 `LLMClient`，支持 Anthropic / Qwen / DeepSeek 三种格式，url+key 写配置文件 |
 
 ---
 
-### 2. 物流网络与时效成本配置表（BI 运营成本维表 / 图谱实体属性与静态边）
+## 一、后端启动
 
-#### 📋 FreightRates（运费时效报价表）
-* **数据规模**：1,540 行
-* **主要用途**：计算标准物流成本与时效偏差基准；图谱中 **【港口(始发)】-[运输路线 {带有成本/时效/承运商属性}]->【港口(目的)】** 的连线基础。
-* **核心字段说明**：
-  * `Carrier` (文本)：承运商编码。
-  * `orig_port_cd` / `dest_port_cd` (文本)：始发港与目的港编码（对接图谱港口实体）。
-  * `minm_wgh_qty` / `max_wgh_qty` (数值)：定义梯度的货物重量阶梯区间。
-  * `rate` (数值)：该梯度区间内的单位运费率，用于 BI 精细化物流成本折算。
-  * `tpt_day_cnt` (整数)：标准合同运输天数。
-  * `mode_dsc` (类别)：运输模式分类（例如 `AIR` 航空运输）。
+```bash
+cd backend
+pip install -r requirements.txt
 
-#### 📋 WhCapacities（仓库容量表）
-* **主要用途**：计算仓库饱和度与超载预警；作为图谱中 **【工厂】** 实体的日吞吐能力上限属性。
-* **核心字段说明**：
-  * `Plant ID` (文本/主键)：工厂仓库代码。
-  * `Daily Capacity` (整数)：每日最大订单处理件数上限。
+# 配置 LLM 中转站（必填 Text-to-SQL / 归因叙事）
+cp config.example.yaml config.yaml
+# 编辑 config.yaml：填入 provider / base_url / api_key / model
+#   - provider: anthropic | qwen | deepseek（决定请求/响应适配器）
+#   - base_url: 你的中转站地址
+#   - api_key / model
 
-#### 📋 WhCosts（仓库固定成本表）
-* **主要用途**：支持 BI 漏斗模型计算总体仓储总运营支出；作为图谱中 **【工厂】** 实体的成本节点属性。
-* **核心字段说明**：
-  * `WH` (文本/主键)：工厂仓库代码。
-  * `Cost/unit` (浮点数)：每处理单个单位货物所产生的固定仓储/操作成本。
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+# 接口文档：http://127.0.0.1:8000/docs
+```
+
+> 若 LLM 中转站未配置，看板（FR1）与 SHAP+决策（FR3/FR4）仍可正常使用；
+> 仅 Text-to-SQL（FR2）与大模型叙事会返回"请配置 LLM"的结构化提示。
+
+### 关键路由
+
+| 方法 | 路径 | 说明 | 对应 FR |
+|------|------|------|---------|
+| GET | `/api/dashboard/all` | 看板全部数据 + pyecharts option | FR1 |
+| GET | `/api/dashboard/kpi` | 四项 KPI | FR1 |
+| GET | `/api/dashboard/{port_throughput,status,carrier,plant,transit,service}` | 各分项 | FR1 |
+| POST | `/api/query` | 自然语言 → SQL → 结果 → 结论 | FR2 |
+| GET | `/api/explain/global` | SHAP 全局特征重要性 | FR3 |
+| GET | `/api/explain/attribution` | SHAP + 大模型归因叙事 | FR3 |
+| GET | `/api/decision/reroute` | 改道分流建议（爆仓识别+候选） | FR4 |
+| GET | `/api/decision/narrative` | 分流建议 + 大模型叙事 | FR4 |
+
+### 后端模块
+
+```
+app/
+├── main.py              FastAPI 入口 + CORS + 路由挂载
+├── config.py            读取 config.yaml（url/key 不硬编码）
+├── database.py          SQLite 连接 + 受控 SELECT 执行器（仅允许只读）
+├── llm/                 LLM 中转抽象层
+│   ├── base.py          LLMClient 抽象 + 统一 chat() 接口
+│   ├── anthropic_client.py   Anthropic Messages 格式（默认）
+│   ├── qwen_client.py        Qwen / OpenAI 兼容格式
+│   ├── deepseek_client.py    DeepSeek 格式（双路径兼容）
+│   └── factory.py       按 config.provider 路由
+├── charts/builder.py    pyecharts 静态图构建器（7 种图）
+├── services/            业务逻辑
+│   ├── dashboard_service.py   FR1 看板聚合查询
+│   ├── query_service.py       FR2 Text-to-SQL（Schema 注入 + 受控执行 + 选图 + 结论）
+│   ├── explain_service.py     FR3 LightGBM + SHAP + 归因叙事
+│   └── decision_service.py    FR4 爆仓识别 + 分流推荐（WhCapacities/ProductsPerPlant/PlantPorts）
+└── routers/             REST 路由
+```
 
 ---
 
-### 3. 供应网络拓扑约束表（图谱网状关系表 / BI 路径匹配桥接表）
+## 二、前端启动
 
-#### 📋 ProductsPerPlant（工厂-产品映射表）
-* **主要用途**：在图谱中直接建立 **【工厂】-[能生产]->【产品】** 的物理归属实体关系；在 BI 中用于校验增强订单的生产资质合规性。
-* **核心字段说明**：`Plant Code`（工厂代码）、`Product ID`（产品代码）。
+```bash
+cd frontend
+npm install
+npm run dev
+# 打开 http://localhost:5173
+```
 
-#### 📋 PlantPorts（工厂-港口关联表）
-* **主要用途**：明确地理及物理网络上的出海通道。在图谱中构建 **【工厂】-[绑定港口]->【港口】** 的空间拓扑关系；在 BI 中分析内陆仓储到口岸的集疏运依赖度。
-* **核心字段说明**：`Plant Code`（工厂代码）、`Port`（绑定的始发港口代码）。
+Vite 已配置代理：`/api/* → http://127.0.0.1:8000`，需后端先启动。
 
-#### 📋 VmiCustomers（VMI 核心客户关联表）
-* **主要用途**：明确供应链中享有**供应商管理库存（VMI）**服务的强耦合客户。在图谱中创建 **【工厂】-[托管库存]->【客户】** 的高优先级服务连线；在 BI 中可实现核心客群的专门看板切片。
-* **核心字段说明**：`Plant Code`（工厂代码）、`Customers`（享有 VMI 特权的客户 ID）。
+### 前端模块
+
+```
+src/
+├── App.vue              根布局：缩窄侧边栏 + 顶栏筛选 + 浮动问答 FAB
+├── views/
+│   ├── DashboardView.vue   FR1 看板（渲染 pyecharts option）
+│   └── ExplainView.vue     FR3 SHAP + FR4 改道分流决策卡
+├── components/
+│   ├── ChatPanel.vue    FR2 浮动 Text-to-SQL（动态图前端直渲）
+│   └── ChartCard.vue    vue-echarts 封装
+├── api/index.ts         axios 封装 + TS 类型
+├── echarts-setup.ts     ECharts 按需注册
+└── styles.css           全局样式（移植自原型）
+```
+
+构建生产包：`npm run build`，产物在 `frontend/dist/`。
 
 ---
 
-## 🛠️ 后续系统应用对齐指引
+## 三、功能与评分细则对应
 
-### 1. BI 建模与指标计算参考
-* **交付率监控 (OTIF)**：`Count(Ship_Status='On-time') / Count(Order_ID)`。
-* **仓库水位监控**：`Sum(Unit_Quantity) [按日工厂聚合] / Daily Capacity`（若接近或超过 1 则触发看板变红预警）。
-* **总成本精细还原**：订单总仓储成本（`Unit_Quantity * Cost/unit`） + 物流运费（根据 `Weight` 所属梯度区间匹配对应的 `rate` 计算）。
+| 细则 | 功能 | 验证方式 |
+|------|------|----------|
+| 细则 4 | BI 看板（港口吞吐/承运商绩效/仓库水位/时效/服务层级/状态） | 访问看板页，6 类图表联动真实 data.db 数据 |
+| 细则 4 | Text-to-SQL 自然语言查询 | 点右下角 FAB，提问"各承运商延误率排名"→ 看 SQL+图表+结论 |
+| 细则 5 | 变量探索 + SHAP 解释 | 切到"解释与决策"页，看 SHAP 特征重要性（真实 LightGBM 训练） |
+| 细则 5 | 结合 WhCapacities 改道分流 | 决策卡显示爆仓工厂（PLANT03 1183%）→ 推荐分流目标 + 成本影响 |
 
-### 2. 知识图谱实体与边映射矩阵
-* **节点(Entities)**：工厂 (`Plant`)、港口 (`Port`)、承运商 (`Carrier`)、产品 (`Product`)、客户 (`Customer`)。
-* **静态关系(Edges)**：
-  * `(Plant)-[:CAN_PRODUCE]->(Product)` 依据 `ProductsPerPlant` 表
-  * `(Plant)-[:LINKED_PORT]->(Port)` 依据 `PlantPorts` 表
-  * `(Plant)-[:MANAGES_INVENTORY]->(Customer)` 依据 `VmiCustomers` 表
-  * `(Port)-[:TRANSPORT_ROUTE {carrier, rate, tpt}]->(Port)` 依据 `FreightRates` 表
-* **动态关系(Edges)**：
-  * `(Customer)-[:PLACED_ORDER {date, qty, weight}]->(Product)` 依据 `Processed_OrderList` 表
+---
+
+## 四、已识别数据风险（实现中的处理）
+
+| 风险 | 处理 |
+|------|------|
+| Order_Date 单日塌缩 | 看板弱化时间序列，改为分布/绩效视角 |
+| 港口极度不均衡 | 港口吞吐图 + Route 视角提示 |
+| 容量单位致水位 >1000% | 水位图以"相对水位"呈现，红色标超载、阈值线标 100% |
+
+---
+
+## 五、LLM 中转配置说明
+
+`config.yaml` 的 `llm` 段决定 Text-to-SQL 与叙事用哪个中转站：
+
+```yaml
+llm:
+  provider: anthropic      # 请求/响应适配器：anthropic | qwen | deepseek
+  base_url: "https://your-relay-station.example.com"
+  api_key: "sk-xxx"
+  model: "claude-sonnet-4-6"
+```
+
+- **Anthropic 格式**（默认）：`POST {base_url}/v1/messages`，header `x-api-key` + `anthropic-version`。
+- **Qwen 格式**：`POST {base_url}/v1/chat/completions`，`Authorization: Bearer`。
+- **DeepSeek 格式**：自动兼容 `{base_url}/chat/completions` 与 `{base_url}/v1/chat/completions` 两种路径。
+
+切换 provider 只需改配置文件，无需改代码（`llm/factory.py` 自动路由）。

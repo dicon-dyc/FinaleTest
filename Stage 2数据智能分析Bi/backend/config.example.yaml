@@ -1,0 +1,21 @@
+# LLM 中转站配置 —— 复制为 config.yaml 并填入你的真实 url 与 apikey
+# provider 决定请求/响应适配器；base_url + api_key + model 写在此处，代码不硬编码
+llm:
+  provider: anthropic      # anthropic | qwen | deepseek
+  base_url: "https://your-relay-station.example.com"  # 你的中转站地址
+  api_key: "sk-your-api-key-here"
+  model: "claude-sonnet-4-6"
+  timeout: 60
+  max_tokens: 2048
+
+# 数据库位置（相对 backend 目录或绝对路径）
+database:
+  path: "data.db"
+
+# 服务运行
+server:
+  host: "127.0.0.1"
+  port: 8000
+  cors_origins:
+    - "http://localhost:5173"
+    - "http://localhost:5500"
